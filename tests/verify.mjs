@@ -238,21 +238,21 @@ describe("KchatClient API errors", () => {
     });
 
     const requests = [
-        ["getTeamByName", "team retrieval", (client) => client.getTeamByName()],
-        ["getChannels", "team retrieval", (client) => client.getChannels(50, 0)],
-        ["postMessage", "message posting", (client) => client.postMessage("channel-123", "Hello world", undefined)],
-        ["addReaction", "reaction creation", (client) => client.addReaction("post-123", "thumbsup")],
-        ["getPostForChannel", "channel history retrieval", (client) => client.getPostForChannel("channel-123", 10)],
-        ["getPost", "message retrieval", (client) => client.getPost("post-123")],
-        ["getThread", "thread retrieval", (client) => client.getThread("post-123")],
-        ["getUsers", "users listing", (client) => client.getUsers(50, 0)],
-        ["getUser", "user retrieval", (client) => client.getUser("user-123")],
-        ["getCurrentUser", "current user retrieval", (client) => client.getCurrentUser()],
-        ["getUserByUsername", "user retrieval", (client) => client.getUserByUsername("jdoe")],
-        ["createDirectChannel", "direct channel creation", (client) => client.createDirectChannel(["user-1", "user-2"])],
+        ["getTeamByName", "/teams/name/my-team", (client) => client.getTeamByName()],
+        ["getChannels", "/teams/name/my-team", (client) => client.getChannels(50, 0)],
+        ["postMessage", "/posts", (client) => client.postMessage("channel-123", "Hello world", undefined)],
+        ["addReaction", "/reactions", (client) => client.addReaction("post-123", "thumbsup")],
+        ["getPostForChannel", "/channels/channel-123/posts", (client) => client.getPostForChannel("channel-123", 10)],
+        ["getPost", "/posts/post-123", (client) => client.getPost("post-123")],
+        ["getThread", "/posts/post-123/thread", (client) => client.getThread("post-123")],
+        ["getUsers", "/users", (client) => client.getUsers(50, 0)],
+        ["getUser", "/users/user-123", (client) => client.getUser("user-123")],
+        ["getCurrentUser", "/users/me", (client) => client.getCurrentUser()],
+        ["getUserByUsername", "/users/username/jdoe", (client) => client.getUserByUsername("jdoe")],
+        ["createDirectChannel", "/channels/direct", (client) => client.createDirectChannel(["user-1", "user-2"])],
     ];
 
-    for (const [name, action, request] of requests) {
+    for (const [name, path, request] of requests) {
         test(`${name} throws the API error on a non-ok response`, async () => {
             const { restore } = mockFetch(unauthorized);
 
@@ -261,7 +261,7 @@ describe("KchatClient API errors", () => {
 
                 await assert.rejects(
                     request(client),
-                    new RegExp(`Something went wrong during ${action} \\(HTTP 401\\): .*Unauthorized`)
+                    new RegExp(`kChat API error on ${path}.* \\(HTTP 401\\): .*Unauthorized`)
                 );
             } finally {
                 restore();
@@ -275,7 +275,7 @@ describe("KchatClient API errors", () => {
         try {
             const client = new KchatClient("mock-token", "my-team");
 
-            await assert.rejects(client.getChannels(50, 0), /team retrieval/);
+            await assert.rejects(client.getChannels(50, 0), /kChat API error on \/teams\/name\/my-team \(HTTP 401\)/);
             assert.strictEqual(calls.length, 1, "only the team lookup should be requested");
         } finally {
             restore();
@@ -301,7 +301,7 @@ describe("KchatClient API errors", () => {
 
             await assert.rejects(
                 client.getChannels(50, 0),
-                /Something went wrong during channels listing \(HTTP 403\)/
+                /kChat API error on \/teams\/team-123\/channels\?.*\(HTTP 403\)/
             );
             assert.strictEqual(calls.length, 2, "the team lookup and the channels listing should be requested");
         } finally {
@@ -328,7 +328,7 @@ describe("KchatClient API errors", () => {
 
             await assert.rejects(
                 client.sendDirectMessage("unknown-user", "Hello"),
-                /direct channel creation \(HTTP 400\)/
+                /kChat API error on \/channels\/direct \(HTTP 400\)/
             );
             assert.ok(
                 !calls.some((call) => call.url.endsWith("/api/v4/posts")),

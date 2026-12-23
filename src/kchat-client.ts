@@ -15,21 +15,22 @@ export class KchatClient {
         };
     }
 
-    private async parseResponse(response: Response, action: string): Promise<any> {
+    private async request(path: string, init: RequestInit = {}): Promise<any> {
+        const response = await fetch(
+            `https://${this.teamName}.kchat.infomaniak.com/api/v4${path}`,
+            {headers: this.headers, ...init},
+        );
+
         if (!response.ok) {
-            throw new Error(`Something went wrong during ${action} (HTTP ${response.status}): ${await response.text()}`);
+            const body = (await response.text()).slice(0, 500);
+            throw new Error(`kChat API error on ${path} (HTTP ${response.status}): ${body}`);
         }
 
         return response.json();
     }
 
     async getTeamByName(): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/teams/name/${this.teamName}`,
-            {headers: this.headers},
-        );
-
-        return this.parseResponse(response, "team retrieval");
+        return this.request(`/teams/name/${this.teamName}`);
     }
 
     async getChannels(limit: number, page: number): Promise<any> {
@@ -40,45 +41,28 @@ export class KchatClient {
 
         const team = await this.getTeamByName();
 
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/teams/${team.id}/channels?${params}`,
-            {headers: this.headers},
-        );
-
-        return this.parseResponse(response, "channels listing");
+        return this.request(`/teams/${team.id}/channels?${params}`);
     }
 
     async postMessage(channel_id: string, text: string, thread_id: string | undefined): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/posts`,
-            {
-                headers: this.headers,
-                method: "POST",
-                body: JSON.stringify({
-                    channel_id,
-                    root_id: thread_id,
-                    message: text,
-                })
-            },
-        );
-
-        return this.parseResponse(response, "message posting");
+        return this.request("/posts", {
+            method: "POST",
+            body: JSON.stringify({
+                channel_id,
+                root_id: thread_id,
+                message: text,
+            })
+        });
     }
 
     async addReaction(post_id: string, emoji_name: string): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/reactions`,
-            {
-                headers: this.headers,
-                method: "POST",
-                body: JSON.stringify({
-                    post_id,
-                    emoji_name
-                })
-            },
-        );
-
-        return this.parseResponse(response, "reaction creation");
+        return this.request("/reactions", {
+            method: "POST",
+            body: JSON.stringify({
+                post_id,
+                emoji_name
+            })
+        });
     }
 
     async getPostForChannel(channel_id: string, limit: number, page: number = 0): Promise<any> {
@@ -87,36 +71,15 @@ export class KchatClient {
             page: page.toString()
         });
 
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/channels/${channel_id}/posts?${params}`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "channel history retrieval");
+        return this.request(`/channels/${channel_id}/posts?${params}`);
     }
 
     async getPost(post_id: string): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/posts/${post_id}`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "message retrieval");
+        return this.request(`/posts/${post_id}`);
     }
 
     async getThread(thread_id: string): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/posts/${thread_id}/thread`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "thread retrieval");
+        return this.request(`/posts/${thread_id}/thread`);
     }
 
     async getUsers(limit: number, page: number): Promise<any> {
@@ -125,36 +88,15 @@ export class KchatClient {
             page: page.toString()
         });
 
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/users?${params}`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "users listing");
+        return this.request(`/users?${params}`);
     }
 
     async getUser(user_id: string): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/users/${user_id}`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "user retrieval");
+        return this.request(`/users/${user_id}`);
     }
 
     async getCurrentUser(): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/users/me`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "current user retrieval");
+        return this.request("/users/me");
     }
 
     async getUserByUsername(username: string): Promise<any> {
@@ -162,37 +104,19 @@ export class KchatClient {
             throw new Error("Invalid username");
         }
 
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/users/username/${encodeURIComponent(username)}`,
-            {
-                headers: this.headers
-            },
-        );
-
-        return this.parseResponse(response, "user retrieval");
+        return this.request(`/users/username/${encodeURIComponent(username)}`);
     }
 
     async createDirectChannel(userIds: [string, string]): Promise<any> {
-        const response = await fetch(
-            `https://${this.teamName}.kchat.infomaniak.com/api/v4/channels/direct`,
-            {
-                headers: this.headers,
-                method: "POST",
-                body: JSON.stringify(userIds)
-            },
-        );
-
-        return this.parseResponse(response, "direct channel creation");
+        return this.request("/channels/direct", {
+            method: "POST",
+            body: JSON.stringify(userIds)
+        });
     }
 
     async sendDirectMessage(to_user_id: string, text: string): Promise<any> {
-        try {
-            const currentUser = await this.getCurrentUser();
-            const channel = await this.createDirectChannel([currentUser.id, to_user_id]);
-            const response = await this.postMessage(channel.id, text, undefined);
-            return response;
-        } catch (error) {
-            throw new Error(`Failed to send direct message: ${error}`);
-        }
+        const currentUser = await this.getCurrentUser();
+        const channel = await this.createDirectChannel([currentUser.id, to_user_id]);
+        return this.postMessage(channel.id, text, undefined);
     }
 }
