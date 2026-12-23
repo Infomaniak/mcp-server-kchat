@@ -15,13 +15,21 @@ export class KchatClient {
         };
     }
 
+    private async parseResponse(response: Response, action: string): Promise<any> {
+        if (!response.ok) {
+            throw new Error(`Something went wrong during ${action} (HTTP ${response.status}): ${await response.text()}`);
+        }
+
+        return response.json();
+    }
+
     async getTeamByName(): Promise<any> {
         const response = await fetch(
             `https://${this.teamName}.kchat.infomaniak.com/api/v4/teams/name/${this.teamName}`,
             {headers: this.headers},
         );
 
-        return response.json();
+        return this.parseResponse(response, "team retrieval");
     }
 
     async getChannels(limit: number, page: number): Promise<any> {
@@ -37,7 +45,7 @@ export class KchatClient {
             {headers: this.headers},
         );
 
-        return response.json();
+        return this.parseResponse(response, "channels listing");
     }
 
     async postMessage(channel_id: string, text: string, thread_id: string | undefined): Promise<any> {
@@ -54,7 +62,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "message posting");
     }
 
     async addReaction(post_id: string, emoji_name: string): Promise<any> {
@@ -70,7 +78,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "reaction creation");
     }
 
     async getPostForChannel(channel_id: string, limit: number, page: number = 0): Promise<any> {
@@ -86,7 +94,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "channel history retrieval");
     }
 
     async getPost(post_id: string): Promise<any> {
@@ -97,7 +105,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "message retrieval");
     }
 
     async getThread(thread_id: string): Promise<any> {
@@ -108,7 +116,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "thread retrieval");
     }
 
     async getUsers(limit: number, page: number): Promise<any> {
@@ -124,7 +132,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "users listing");
     }
 
     async getUser(user_id: string): Promise<any> {
@@ -135,7 +143,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "user retrieval");
     }
 
     async getCurrentUser(): Promise<any> {
@@ -146,7 +154,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "current user retrieval");
     }
 
     async getUserByUsername(username: string): Promise<any> {
@@ -161,7 +169,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "user retrieval");
     }
 
     async createDirectChannel(userIds: [string, string]): Promise<any> {
@@ -174,7 +182,7 @@ export class KchatClient {
             },
         );
 
-        return response.json();
+        return this.parseResponse(response, "direct channel creation");
     }
 
     async sendDirectMessage(to_user_id: string, text: string): Promise<any> {

@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -10,8 +10,8 @@ const packageJson = JSON.parse(
     readFileSync(path.join(__dirname, "..", "package.json"), "utf8"),
 );
 
-function startServer() {
-    return spawn("node", [path.join(__dirname, "..", "dist", "index.js")], {
+function startServer(nodeArgs = []) {
+    return spawn("node", [...nodeArgs, path.join(__dirname, "..", "dist", "index.js")], {
         env: {
             ...process.env,
             KCHAT_TOKEN: "test-token",
@@ -67,6 +67,28 @@ function listTools(child) {
     }) + "\n");
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }) + "\n");
+
+    return readResponse(child, 2);
+}
+
+function callTool(child, name, args) {
+    child.stdin.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+            protocolVersion: "2024-11-05",
+            capabilities: {},
+            clientInfo: { name: "test-client", version: "0.0.0" },
+        },
+    }) + "\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    child.stdin.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name, arguments: args },
+    }) + "\n");
 
     return readResponse(child, 2);
 }
@@ -207,4 +229,46 @@ describe("server startup", () => {
             child.kill();
         }
     });
+});
+
+describe("API errors", () => {
+    const unauthorizedApi = [
+        "--import",
+        pathToFileURL(path.join(__dirname, "fixtures", "unauthorized-api.mjs")).href,
+    ];
+    const uuid = "11111111-1111-4111-8111-111111111111";
+
+    const calls = [
+        ["kchat_list_channels", {}],
+        ["kchat_post_message", { channel_id: uuid, text: "KC message" }],
+        ["kchat_reply_to_thread", { thread_id: uuid, text: "KC message" }],
+        ["kchat_add_reaction", { post_id: uuid, emoji_name: "thumbsup" }],
+        ["kchat_get_channel_history", { channel_id: uuid }],
+        ["kchat_get_thread_replies", { thread_id: uuid }],
+        ["kchat_get_users", {}],
+        ["kchat_send_direct_message", { username: "jdoe", text: "KC message" }],
+        ["kchat_get_user_profile", { user_id: uuid }],
+    ];
+
+    for (const [name, args] of calls) {
+        test(`${name} should report a rejected API call as an error`, async () => {
+            const child = startServer(unauthorizedApi);
+
+            try {
+                const response = await callTool(child, name, args);
+
+                assert.strictEqual(
+                    response.result?.isError,
+                    true,
+                    `${name} should return an error result, got ${JSON.stringify(response)}`,
+                );
+                assert.match(
+                    response.result.content[0].text,
+                    /\(HTTP 401\): .*Unauthorized/,
+                );
+            } finally {
+                child.kill();
+            }
+        });
+    }
 });

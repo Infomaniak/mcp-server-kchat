@@ -213,6 +213,7 @@ server.tool(
         } catch (error) {
             return {
                 content: [{type: "text", text: `Error sending direct message: ${error}`}],
+                isError: true,
             };
         }
     }
