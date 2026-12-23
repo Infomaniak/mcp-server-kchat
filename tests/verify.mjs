@@ -31,7 +31,7 @@ describe("KchatClient.getTeamByName", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async (url) => {
             capturedUrl = url;
-            return { json: async () => ({ id: "team-123" }) };
+            return { ok: true, json: async () => ({ id: "team-123" }) };
         };
 
         const client = new KchatClient("mock-token", "my-team");
@@ -51,7 +51,7 @@ describe("KchatClient.getChannels", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async (url) => {
             capturedUrl = url;
-            return { json: async () => ({ result: "success", data: [] }) };
+            return { ok: true, json: async () => ({ result: "success", data: [] }) };
         };
 
         const client = new KchatClient("mock-token", "my-team");
@@ -73,7 +73,7 @@ describe("KchatClient.getPostForChannel", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async (url) => {
             capturedUrl = url;
-            return { json: async () => ({ posts: {} }) };
+            return { ok: true, json: async () => ({ posts: {} }) };
         };
 
         const client = new KchatClient("mock-token", "my-team");
@@ -91,7 +91,7 @@ describe("KchatClient.getPostForChannel", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async (url) => {
             capturedUrl = url;
-            return { json: async () => ({ posts: {} }) };
+            return { ok: true, json: async () => ({ posts: {} }) };
         };
 
         const client = new KchatClient("mock-token", "my-team");
@@ -113,7 +113,7 @@ describe("KchatClient.postMessage", () => {
             capturedUrl = url;
             capturedMethod = options?.method;
             capturedBody = options?.body;
-            return { json: async () => ({ id: "post-123" }) };
+            return { ok: true, json: async () => ({ id: "post-123" }) };
         };
 
         const client = new KchatClient("mock-token", "my-team");
@@ -139,7 +139,7 @@ describe("KchatClient.getUserByUsername", () => {
         globalThis.fetch = async (url) => {
             fetchCalls += 1;
             capturedUrl = url;
-            return { json: async () => ({ id: "user-123", username: "jdoe" }) };
+            return { ok: true, json: async () => ({ id: "user-123", username: "jdoe" }) };
         };
 
         try {
@@ -162,7 +162,7 @@ describe("KchatClient.getUserByUsername", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async (url) => {
             capturedUrl = url;
-            return { json: async () => ({}) };
+            return { ok: true, json: async () => ({}) };
         };
 
         try {
@@ -184,7 +184,7 @@ describe("KchatClient.getUserByUsername", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async () => {
             fetchCalls += 1;
-            return { json: async () => ({}) };
+            return { ok: true, json: async () => ({}) };
         };
 
         try {
@@ -202,7 +202,7 @@ describe("KchatClient.getUserByUsername", () => {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async () => {
             fetchCalls += 1;
-            return { json: async () => ({}) };
+            return { ok: true, json: async () => ({}) };
         };
 
         try {
@@ -214,6 +214,128 @@ describe("KchatClient.getUserByUsername", () => {
             assert.strictEqual(fetchCalls, 0, "fetch must not be called");
         } finally {
             globalThis.fetch = originalFetch;
+        }
+    });
+});
+
+describe("KchatClient API errors", () => {
+    function mockFetch(handler) {
+        const originalFetch = globalThis.fetch;
+        const calls = [];
+        globalThis.fetch = async (url, options) => {
+            calls.push({ url, method: options?.method ?? "GET" });
+            return handler(url, options);
+        };
+
+        return { calls, restore: () => { globalThis.fetch = originalFetch; } };
+    }
+
+    const unauthorized = () => ({
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ message: "Unauthorized" }),
+        json: async () => ({ message: "Unauthorized" }),
+    });
+
+    const requests = [
+        ["getTeamByName", "/teams/name/my-team", (client) => client.getTeamByName()],
+        ["getChannels", "/teams/name/my-team", (client) => client.getChannels(50, 0)],
+        ["postMessage", "/posts", (client) => client.postMessage("channel-123", "Hello world", undefined)],
+        ["addReaction", "/reactions", (client) => client.addReaction("post-123", "thumbsup")],
+        ["getPostForChannel", "/channels/channel-123/posts", (client) => client.getPostForChannel("channel-123", 10)],
+        ["getPost", "/posts/post-123", (client) => client.getPost("post-123")],
+        ["getThread", "/posts/post-123/thread", (client) => client.getThread("post-123")],
+        ["getUsers", "/users", (client) => client.getUsers(50, 0)],
+        ["getUser", "/users/user-123", (client) => client.getUser("user-123")],
+        ["getCurrentUser", "/users/me", (client) => client.getCurrentUser()],
+        ["getUserByUsername", "/users/username/jdoe", (client) => client.getUserByUsername("jdoe")],
+        ["createDirectChannel", "/channels/direct", (client) => client.createDirectChannel(["user-1", "user-2"])],
+    ];
+
+    for (const [name, path, request] of requests) {
+        test(`${name} throws the API error on a non-ok response`, async () => {
+            const { restore } = mockFetch(unauthorized);
+
+            try {
+                const client = new KchatClient("mock-token", "my-team");
+
+                await assert.rejects(
+                    request(client),
+                    new RegExp(`kChat API error on ${path}.* \\(HTTP 401\\): .*Unauthorized`)
+                );
+            } finally {
+                restore();
+            }
+        });
+    }
+
+    test("getChannels does not list channels when the team lookup fails", async () => {
+        const { calls, restore } = mockFetch(unauthorized);
+
+        try {
+            const client = new KchatClient("mock-token", "my-team");
+
+            await assert.rejects(client.getChannels(50, 0), /kChat API error on \/teams\/name\/my-team \(HTTP 401\)/);
+            assert.strictEqual(calls.length, 1, "only the team lookup should be requested");
+        } finally {
+            restore();
+        }
+    });
+
+    test("getChannels throws the API error when the channels listing is rejected", async () => {
+        const { calls, restore } = mockFetch((url) => {
+            if (url.includes("/teams/name/")) {
+                return { ok: true, json: async () => ({ id: "team-123" }) };
+            }
+
+            return {
+                ok: false,
+                status: 403,
+                text: async () => JSON.stringify({ message: "This action is unauthorized." }),
+                json: async () => ({ message: "This action is unauthorized." }),
+            };
+        });
+
+        try {
+            const client = new KchatClient("mock-token", "my-team");
+
+            await assert.rejects(
+                client.getChannels(50, 0),
+                /kChat API error on \/teams\/team-123\/channels\?.*\(HTTP 403\)/
+            );
+            assert.strictEqual(calls.length, 2, "the team lookup and the channels listing should be requested");
+        } finally {
+            restore();
+        }
+    });
+
+    test("sendDirectMessage does not post when the direct channel cannot be created", async () => {
+        const { calls, restore } = mockFetch((url) => {
+            if (url.endsWith("/users/me")) {
+                return { ok: true, json: async () => ({ id: "me-123" }) };
+            }
+
+            return {
+                ok: false,
+                status: 400,
+                text: async () => JSON.stringify({ id: "api.context.invalid_body_param.app_error" }),
+                json: async () => ({ id: "api.context.invalid_body_param.app_error" }),
+            };
+        });
+
+        try {
+            const client = new KchatClient("mock-token", "my-team");
+
+            await assert.rejects(
+                client.sendDirectMessage("unknown-user", "Hello"),
+                /kChat API error on \/channels\/direct \(HTTP 400\)/
+            );
+            assert.ok(
+                !calls.some((call) => call.url.endsWith("/api/v4/posts")),
+                "no message should be posted"
+            );
+        } finally {
+            restore();
         }
     });
 });

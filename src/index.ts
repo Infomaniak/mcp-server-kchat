@@ -200,21 +200,15 @@ server.tool(
         text: z.string().describe("The message text to send")
     },
     async ({username, text}) => {
-        try {
-            // Get the user ID from the username
-            const user = await kChatClient.getUserByUsername(username);
+        // Get the user ID from the username
+        const user = await kChatClient.getUserByUsername(username);
 
-            // Send the direct message using the user ID
-            const response = await kChatClient.sendDirectMessage(user.id, text);
+        // Send the direct message using the user ID
+        const response = await kChatClient.sendDirectMessage(user.id, text);
 
-            return {
-                content: [{type: "text", text: JSON.stringify(response)}],
-            };
-        } catch (error) {
-            return {
-                content: [{type: "text", text: `Error sending direct message: ${error}`}],
-            };
-        }
+        return {
+            content: [{type: "text", text: JSON.stringify(response)}],
+        };
     }
 );
 
